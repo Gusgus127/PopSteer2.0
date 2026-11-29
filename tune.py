@@ -234,8 +234,8 @@ def tune_baseline(args):
     change2 = [0.0]
 
     if args.fair:
-        change1 = [0.1]
-        change2 = [0.01, 0.05]
+        change1 = [0.01, 0.05, 0.1, 0.2, 0.4, 0.6, 0.8, 1.0]
+        change2 = [0.01, 0.05, 0.1]
     if args.random:
         change1 = [15, 30, 50, 75, 100]
         change2 = [0.0]
