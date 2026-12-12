@@ -40,6 +40,8 @@ class SteeringGate(nn.Module):
             nn.Linear(hidden_dim // 2, 2),
             nn.Tanh(),
         )
+        nn.init.zeros_(self.net[-2].weight)
+        nn.init.zeros_(self.net[-2].bias)
 
     def forward(self, state_features: torch.Tensor) -> torch.Tensor:
         return self.net(state_features) * self.max_alpha
@@ -148,7 +150,9 @@ def steered_sae_forward(
             + alphas[:, 0:1] * pop_base.unsqueeze(0)
             + alphas[:, 1:2] * unpop_base.unsqueeze(0)
         )
-    z = sae.topk_activation(F.relu(pre_acts), sequences=None, save_result=False)
+    relu_acts = F.relu(pre_acts)
+    z_hard = sae.topk_activation(relu_acts, sequences=None, save_result=False)
+    z = z_hard + (relu_acts - relu_acts.detach()) if torch.is_grad_enabled() else z_hard
     return z @ sae.W_dec + sae.b_dec
 
 
