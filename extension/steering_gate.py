@@ -214,6 +214,7 @@ def evaluate_method(
     global_alphas: tuple[float, float],
     top_k: int = 10,
     device: torch.device = torch.device("cpu"),
+    user_mask: torch.Tensor | None = None,
 ) -> dict:
     """Evaluate unsteered, global PopSteer, or learned gate on test_data."""
     model.eval()
@@ -233,6 +234,14 @@ def evaluate_method(
         interaction, history_index, positive_u, positive_i = batch
         interaction = interaction.to(device)
         uids = interaction[model.USER_ID]
+
+        keep = (
+            torch.ones_like(uids, dtype=torch.bool)
+            if user_mask is None
+            else user_mask[uids]
+        )
+        keep_np = keep.cpu().numpy()
+
         item_seq = interaction[model.ITEM_SEQ]
         item_seq_len = interaction[model.ITEM_SEQ_LEN]
 
@@ -242,7 +251,11 @@ def evaluate_method(
         scores_0[:, 0] = -1e9
         if history_index is not None: scores_0[history_index[0], history_index[1]] = -1e9
 
-        if mode == "unsteered":
+        if mode == "sasrec":
+            scores = x_u @ item_embs.T
+            scores[:, 0] = -1e9
+            if history_index is not None: scores[history_index[0], history_index[1]] = -1e9
+        elif mode == "unsteered":
             scores = scores_0
         elif mode == "global":
             alphas = torch.tensor(
@@ -270,6 +283,8 @@ def evaluate_method(
         topk_np = topk_ids.cpu().numpy()
 
         for u_idx, target_item in zip(pos_u_np, pos_i_np):
+            if not keep_np[u_idx]:
+                continue
             recs = topk_np[u_idx]
             hits = np.where(recs == target_item)[0]
             if len(hits) > 0:
@@ -281,6 +296,8 @@ def evaluate_method(
 
         # Exposure & Calibration (JSD, PCE)
         for b_idx in range(topk_ids.size(0)):
+            if not keep_np[b_idx]:
+                continue
             recs = topk_np[b_idx]
             for iid in recs:
                 exposure_counts[iid] += 1
