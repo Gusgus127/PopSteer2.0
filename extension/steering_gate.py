@@ -332,10 +332,10 @@ def evaluate_method(
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--model_path", type=str, required=True, help="Path to trained SASRec_SAE .pth checkpoint")
-    parser.add_argument("--epochs", type=int, default=15)
-    parser.add_argument("--lr", type=float, default=1e-3)
+    parser.add_argument("--epochs", type=int, default=150)
+    parser.add_argument("--lr", type=float, default=3e-3)
     parser.add_argument("--tau", type=float, default=0.3, help="Softmax temperature for differentiable calibration")
-    parser.add_argument("--lam_cal", type=float, default=1.0, help="Weight for user-level JSD calibration loss")
+    parser.add_argument("--lam_cal", type=float, default=2.0, help="Weight for user-level JSD calibration loss")
     parser.add_argument("--lam_fair", type=float, default=0.05, help="Weight for batch-level entropy fairness loss")
     parser.add_argument("--max_alpha", type=float, default=3.0)
     parser.add_argument("--d_min", type=float, default=1.0)
@@ -376,6 +376,7 @@ def main():
     optimizer = torch.optim.Adam(gate.parameters(), lr=args.lr)
 
     # --- Train MLP Gate on Validation Split ---
+    r0 = c0 = f0 = None
     best_loss = float("inf")
     gate_ckpt = results_dir / "steering_gate.pt"
 
@@ -420,7 +421,12 @@ def main():
             pi_bar = pi_hat[:, 1:].mean(dim=0)
             fair_loss = (pi_bar * torch.log(pi_bar + 1e-8)).sum()
 
-            loss = rank_loss + args.lam_cal * cal_loss + args.lam_fair * fair_loss
+            if r0 is None:
+                r0 = rank_loss.detach().abs().clamp(min=1e-8)
+                c0 = cal_loss.detach().abs().clamp(min=1e-8)
+                f0 = fair_loss.detach().abs().clamp(min=1e-8)
+
+            loss = (rank_loss / r0) + args.lam_cal * (cal_loss / c0) + args.lam_fair * (fair_loss / f0)
 
             optimizer.zero_grad()
             loss.backward()
