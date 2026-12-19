@@ -1,10 +1,4 @@
 #!/usr/bin/env python3
-"""Step 2: User-Adaptive PopSteer (Learned MLP Steering Gate).
-
-Trains a lightweight MLP gate on the validation split while keeping both
-SASRec and the SAE completely frozen, then evaluates on the test split
-against Unsteered SASRec_SAE and Global PopSteer.
-"""
 
 import argparse
 from pathlib import Path
