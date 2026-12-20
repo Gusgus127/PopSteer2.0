@@ -14,3 +14,4 @@ docs/
 settings.json
 __pycache__/
 slurm_*.out
+logs/
