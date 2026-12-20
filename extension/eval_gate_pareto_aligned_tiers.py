@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Evaluate Unsteered, Global PopSteer, and a pre-trained SteeringGate checkpoint
-using `evaluate_method` from `pareto_sweep_3.py` / `extension.steering_gate`,
-the `w_cal = 2.0` sweep hyperparameter defaults, and the user groups from `segment_users.py`.
+using groups from `segment_users.py`.
 """
 
 import argparse
