@@ -1,6 +1,8 @@
-# PopSteer
+# User-Adaptive PopSteer
 
-This repository provides the implementation of **From Insight to Intervention: Interpretable Neuron Steering for Controlling Popularity Bias in Recommender Systems**, together with a user-adaptive extension to PopSteer.
+This repository extends the original [PopSteer 2.0 project](https://github.com/parepic/PopSteer2.0), which provides the code for **From Insight to Intervention: Interpretable Neuron Steering for Controlling Popularity Bias in Recommender Systems**. It preserves the original PopSteer workflows and adds a user-adaptive steering gate and its evaluation protocol.
+
+The original PopSteer implementation is credited to the upstream project and paper authors. The user-adaptive method and experiments are this repository's extension.
 
 The repository has two reproducibility workflows:
 
@@ -44,7 +46,7 @@ The repository includes two ML-1M checkpoints:
 - `saved/sasrec_ml-1m-reproduced.pth`: reproduced base SASRec model
 - `saved/sasrec_sae_ml-1m-reproduced.pth`: PopSteer SAE model trained from the base model
 
-The included `example_config.yaml` points `base_path` to the reproduced base checkpoint. Confirm that both checkpoint files are present after cloning.
+The included `example_config.yaml` points `base_path` to the reproduced base checkpoint. Commands below use the included checkpoints; replace the paths if you want to use checkpoints you train yourself.
 
 To run the user-adaptive protocol with the included checkpoint, first generate its required popularity profiles:
 
@@ -52,7 +54,13 @@ To run the user-adaptive protocol with the included checkpoint, first generate i
 python extension/user_popularity.py
 ```
 
-Then run:
+The steering vectors also require the neuron's popularity-alignment statistics. Generate them from the included PopSteer checkpoint:
+
+```bash
+python run.py --path=saved/sasrec_sae_ml-1m-reproduced.pth --analyze
+```
+
+This writes `dataset/ml-1m/user/cohens_d.csv` and `dataset/ml-1m/user/neuron_stats.csv`, which the extension uses to construct its steering vectors. Then run:
 
 ```bash
 python extension/exp_setup.py \
@@ -134,7 +142,7 @@ For LightGCN, set `base_path` in `example_config_lightgcn.yaml` to the matching 
 Run analysis on the trained PopSteer checkpoint:
 
 ```bash
-python run.py --path=saved/<popsteer_checkpoint>.pth --analyze
+python run.py --path=saved/sasrec_sae_ml-1m-reproduced.pth --analyze
 ```
 
 This generates popularity-alignment statistics used to identify neurons associated with popular and unpopular item preferences. Generated files are written under the dataset directory.
@@ -150,14 +158,14 @@ The steering flags correspond to the paper hyperparameters:
 Unsteered SASRec+SAE:
 
 ```bash
-python run.py --path=saved/<popsteer_checkpoint>.pth --test
+python run.py --path=saved/sasrec_sae_ml-1m-reproduced.pth --test
 ```
 
 PopSteer steering:
 
 ```bash
 python run.py \
-  --path=saved/<popsteer_checkpoint>.pth \
+  --path=saved/sasrec_sae_ml-1m-reproduced.pth \
   --a_pop=1.0 \
   --a_unpop=1.0 \
   --D=0 \
@@ -174,13 +182,13 @@ A positive `D` applies an effect-size threshold; `D=0` includes all identified n
 Tune PopSteer:
 
 ```bash
-python run.py --tune --path=saved/<popsteer_checkpoint>.pth
+python run.py --tune --path=saved/sasrec_sae_ml-1m-reproduced.pth
 ```
 
 Tune a baseline reranker:
 
 ```bash
-python run.py --tune --path=saved/<base_checkpoint>.pth --fair
+python run.py --tune --path=saved/sasrec_ml-1m-reproduced.pth --fair
 ```
 
 Other available baseline flags include `--ipr`, `--duor`, `--pct`, `--min_reg`, and `--random`. Tuning output is written under `dataset/<dataset>/results/`. The current tuning workflow evaluates settings on `test_data`, so treat the sweep as a reproduction of the released grid, not as an independent final test after tuning.
@@ -188,7 +196,7 @@ Other available baseline flags include `--ipr`, `--duor`, `--pct`, `--min_reg`, 
 ### 3.6 Ablate neurons
 
 ```bash
-python run.py --ablate --path=saved/<popsteer_checkpoint>.pth
+python run.py --ablate --path=saved/sasrec_sae_ml-1m-reproduced.pth
 ```
 
 This writes `dataset/<dataset>/results/ablation_results.csv`.
@@ -220,7 +228,7 @@ Use a trained `SASRec_SAE` checkpoint:
 
 ```bash
 python extension/exp_setup.py \
-  --model_path saved/<popsteer_checkpoint>.pth \
+  --model_path saved/sasrec_sae_ml-1m-reproduced.pth \
   --stage all \
   --out_dir dataset/ml-1m/results/protocol \
   --device cuda
@@ -239,9 +247,9 @@ Gate hyperparameters are selected with seed 0; the selected gate is retrained wi
 Stages can be run separately, in order, using the same output directory:
 
 ```bash
-python extension/exp_setup.py --model_path saved/<popsteer_checkpoint>.pth --stage global --out_dir dataset/ml-1m/results/protocol
-python extension/exp_setup.py --model_path saved/<popsteer_checkpoint>.pth --stage gate   --out_dir dataset/ml-1m/results/protocol
-python extension/exp_setup.py --model_path saved/<popsteer_checkpoint>.pth --stage final  --out_dir dataset/ml-1m/results/protocol
+python extension/exp_setup.py --model_path saved/sasrec_sae_ml-1m-reproduced.pth --stage global --out_dir dataset/ml-1m/results/protocol
+python extension/exp_setup.py --model_path saved/sasrec_sae_ml-1m-reproduced.pth --stage gate   --out_dir dataset/ml-1m/results/protocol
+python extension/exp_setup.py --model_path saved/sasrec_sae_ml-1m-reproduced.pth --stage final  --out_dir dataset/ml-1m/results/protocol
 ```
 
 The `gate` stage requires the selected global configuration from `global`; `final` requires both configurations.
@@ -265,7 +273,7 @@ For a simpler gate experiment trained on the full validation split:
 
 ```bash
 python extension/steering_gate.py \
-  --model_path saved/<popsteer_checkpoint>.pth \
+  --model_path saved/sasrec_sae_ml-1m-reproduced.pth \
   --epochs 150 \
   --lam_cal 2.0 \
   --lam_fair 0.05
@@ -279,7 +287,7 @@ Sweep global steering strengths and gate calibration weights:
 
 ```bash
 python extension/pareto_sweep.py \
-  --model_path saved/<popsteer_checkpoint>.pth \
+  --model_path saved/sasrec_sae_ml-1m-reproduced.pth \
   --epochs 150
 ```
 
@@ -297,7 +305,7 @@ Evaluate a trained gate on all users and the user tiers:
 
 ```bash
 python extension/eval_gate_pareto_aligned_tiers.py \
-  --model_path saved/<popsteer_checkpoint>.pth \
+  --model_path saved/sasrec_sae_ml-1m-reproduced.pth \
   --gate_path dataset/ml-1m/results/steering_gate.pt \
   --dataset ml-1m \
   --split test \
