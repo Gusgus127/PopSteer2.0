@@ -1,28 +1,28 @@
 # PopSteer
 
-This repository provides the implementation of **"From Insight to Intervention: Interpretable Neuron Steering for Controlling Popularity Bias in Recommender Systems"**, together with a user-adaptive extension to PopSteer.
+This repository provides the implementation of **From Insight to Intervention: Interpretable Neuron Steering for Controlling Popularity Bias in Recommender Systems**, together with a user-adaptive extension to PopSteer.
 
-The repository has two reproducible parts:
+The repository has two reproducibility workflows:
 
-1. **Original PopSteer experiments:** train the baseline recommender, train PopSteer, analyze/steer neurons, and reproduce the paper baselines.
-2. **User-Adaptive PopSteer extension:** construct training-only popularity profiles, learn a per-user steering gate, and evaluate global versus adaptive steering.
+1. **Original PopSteer experiments:** train the baseline recommender, train PopSteer, analyze and steer neurons, and run the paper's baseline comparisons.
+2. **User-adaptive extension:** construct training-only popularity profiles, learn a per-user steering gate, and evaluate global versus adaptive steering.
 
 ## Repository layout
 
 | Path | Purpose |
 |---|---|
-| `run.py` | Main entry point for training, analysis, testing, tuning, and ablation |
+| `run.py` | Main entry point for original-model training, evaluation, analysis, tuning, and ablation |
 | `example_config.yaml` | Example SASRec/PopSteer configuration |
 | `example_config_lightgcn.yaml` | Example LightGCN/PopSteer configuration |
 | `saved/` | Model checkpoints |
-| `dataset/<dataset>/` | Atomic dataset files and generated result files |
+| `dataset/<dataset>/` | RecBole atomic data files and generated results |
 | `extension/user_popularity.py` | Creates training-only item popularity and user profile tables |
 | `extension/steering_gate.py` | Implements and trains the user-adaptive steering gate |
-| `extension/exp_setup.py` | Reproducible global/gate tuning and final test protocol |
-| `extension/pareto_sweep.py` | Sweeps global alpha and gate calibration weights |
-| `extension/segment_users.py` | Defines niche/popular user tiers |
-| `extension/eval_gate_pareto_aligned_tiers.py` | Evaluates methods overall and for user tiers |
-| `extension/plot_aligned_results.py` | Plots tier and overall evaluation results |
+| `extension/exp_setup.py` | Runs validation-based global/gate tuning and final test evaluation |
+| `extension/pareto_sweep.py` | Sweeps global steering strengths and gate calibration weights |
+| `extension/segment_users.py` | Defines niche and popular user tiers |
+| `extension/eval_gate_pareto_aligned_tiers.py` | Evaluates methods overall and by user tier |
+| `extension/plot_aligned_results.py` | Plots overall and tier-level results |
 
 ## 1. Installation
 
@@ -35,26 +35,24 @@ python -m pip install -r requirements.txt
 python -m pip install -e .
 ```
 
-The project uses PyTorch and RecBole. An NVIDIA GPU is optional; training and evaluation can fall back to CPU.
+The project uses PyTorch and RecBole. An NVIDIA GPU is recommended for training. The extension protocol can also run on CPU, although it may be slower.
 
-### Reproduced checkpoints
+### Included ML-1M checkpoints
 
-Two ML-1M checkpoints are included with the repository:
+The repository includes two ML-1M checkpoints:
 
 - `saved/sasrec_ml-1m-reproduced.pth`: reproduced base SASRec model
 - `saved/sasrec_sae_ml-1m-reproduced.pth`: PopSteer SAE model trained from the base model
 
-The included `example_config.yaml` points `base_path` to the reproduced base checkpoint.
+The included `example_config.yaml` points `base_path` to the reproduced base checkpoint. Confirm that both checkpoint files are present after cloning.
 
-To reproduce the original test directly with the included PopSteer checkpoint:
+To run the user-adaptive protocol with the included checkpoint, first generate its required popularity profiles:
 
 ```bash
-python run.py \
-  --path=saved/sasrec_sae_ml-1m-reproduced.pth \
-  --test
+python extension/user_popularity.py
 ```
 
-To run the user-adaptive protocol with the included checkpoint:
+Then run:
 
 ```bash
 python extension/exp_setup.py \
@@ -64,9 +62,11 @@ python extension/exp_setup.py \
   --device cuda
 ```
 
+Use `--device cpu` if CUDA is unavailable.
+
 ## 2. Dataset format
 
-PopSteer uses RecBole atomic data files stored under `dataset/<dataset>/`. The included `ml-1m` data must remain in this layout:
+The original PopSteer pipeline uses RecBole atomic data files stored under `dataset/<dataset>/`. The included ML-1M data should remain in this layout:
 
 ```text
 dataset/ml-1m/
@@ -75,13 +75,13 @@ dataset/ml-1m/
   ml-1m.user  # optional, if user features are used
 ```
 
-The `.inter` file is tab-separated and has RecBole field headers, for example:
+The `.inter` file is tab-separated and uses RecBole field headers, for example:
 
 ```text
 user_id:token	item_id:token	rating:float	timestamp:float
 ```
 
-Additional datasets can be used if they are converted to RecBole atomic format and placed under `dataset/<dataset>/`.
+Additional RecBole datasets can be used with the original pipeline if the appropriate configuration is provided. The user-adaptive extension is currently configured for ML-1M.
 
 ## 3. Reproducing the original PopSteer experiments
 
@@ -107,11 +107,11 @@ python run.py \
   --train
 ```
 
-Checkpoints are written to `saved/`. The base checkpoint path is the value supplied to the subsequent PopSteer training run.
+Checkpoints are written under `saved/`. Record the base checkpoint path; the SAE training step must load the matching backbone checkpoint.
 
 ### 3.2 Train PopSteer
 
-Set `base_path` in `example_config.yaml` to the base checkpoint produced above:
+Set `base_path` in `example_config.yaml` to the base SASRec checkpoint. For example:
 
 ```yaml
 "base_path": "./saved/sasrec_ml-1m-reproduced.pth"
@@ -127,33 +127,35 @@ python run.py \
   --train
 ```
 
-For a LightGCN checkpoint, use the corresponding SAE model and LightGCN configuration. Keep the SAE and backbone architecture consistent with the checkpoint being loaded.
+For LightGCN, set `base_path` in `example_config_lightgcn.yaml` to the matching LightGCN checkpoint and train with `--model=LightGCN_SAE`. Keep the SAE and backbone architectures consistent with the checkpoint being loaded.
 
 ### 3.3 Analyze neuron popularity alignment
 
-Neuron analysis uses the trained PopSteer checkpoint:
+Run analysis on the trained PopSteer checkpoint:
 
 ```bash
 python run.py --path=saved/<popsteer_checkpoint>.pth --analyze
 ```
 
-This generates the popularity-alignment statistics used to identify neurons associated with popular and unpopular item preferences. Generated files are written under `dataset/ml-1m/`.
+This generates popularity-alignment statistics used to identify neurons associated with popular and unpopular item preferences. Generated files are written under the dataset directory.
 
-### 3.4 Test with or without steering
+### 3.4 Evaluate with or without steering
 
 The steering flags correspond to the paper hyperparameters:
 
-- `--a_pop`: `alpha_pop`, suppression strength for popularity-aligned neurons
-- `--a_unpop`: `alpha_unpop`, amplification strength for unpopular-item-aligned neurons
-- `--D`: Cohen's-d threshold `beta`
+- `--a_pop`: `alpha_pop`, steering strength for popularity-aligned neurons
+- `--a_unpop`: `alpha_unpop`, steering strength for unpopular-item-aligned neurons
+- `--D`: Cohen's-d threshold, denoted `beta` in the paper
+
+Unsteered SASRec+SAE:
 
 ```bash
-# Unsteered SASRec+SAE
-python run.py \
-  --path=saved/<popsteer_checkpoint>.pth \
-  --test
+python run.py --path=saved/<popsteer_checkpoint>.pth --test
+```
 
-# PopSteer steering
+PopSteer steering:
+
+```bash
 python run.py \
   --path=saved/<popsteer_checkpoint>.pth \
   --a_pop=1.0 \
@@ -163,7 +165,9 @@ python run.py \
   --test
 ```
 
-Set `D` to a positive value to include only neurons with an absolute Cohen's-d effect at or above that threshold. `D=0` includes all identified neurons.
+A positive `D` applies an effect-size threshold; `D=0` includes all identified neurons.
+
+**Evaluation note:** In the current `run.py`, the `--test` branch evaluates `valid_data`, not `test_data`. These commands therefore report validation results unless that code is changed to evaluate `test_data`.
 
 ### 3.5 Tune PopSteer or baselines
 
@@ -173,13 +177,13 @@ Tune PopSteer:
 python run.py --tune --path=saved/<popsteer_checkpoint>.pth
 ```
 
-Tune a baseline reranking method:
+Tune a baseline reranker:
 
 ```bash
 python run.py --tune --path=saved/<base_checkpoint>.pth --fair
 ```
 
-Available baseline flags are `--fair`, `--ipr`, `--duor`, `--pct`, `--min_reg`, and `--random`. Tuning output is written under `dataset/<dataset>/results/`.
+Other available baseline flags include `--ipr`, `--duor`, `--pct`, `--min_reg`, and `--random`. Tuning output is written under `dataset/<dataset>/results/`. The current tuning workflow evaluates settings on `test_data`, so treat the sweep as a reproduction of the released grid, not as an independent final test after tuning.
 
 ### 3.6 Ablate neurons
 
@@ -191,28 +195,28 @@ This writes `dataset/<dataset>/results/ablation_results.csv`.
 
 ## 4. Reproducing the user-adaptive extension
 
-The extension uses a fixed, training-only popularity protocol to avoid test and validation information leakage.
+The fixed extension protocol uses training-only popularity information, selects configurations using validation data, and evaluates the selected configurations on the test split.
 
 ### 4.1 Generate item popularity and user profiles
 
-From the repository root:
+Run from the repository root:
 
 ```bash
 python extension/user_popularity.py
 ```
 
-This script:
+The script:
 
-- computes item popularity from training interactions only;
-- assigns each item to a niche, middle, or popular band;
-- leaves out the validation and test interactions for item and user profile estimation;
+- reserves each user's last interaction for test and second-to-last interaction for validation;
+- computes item popularity and user profiles from training interactions only;
+- assigns items to niche, middle, and popular bands; and
 - writes `user_popularity_profiles.csv`, `item_popularity.csv`, and `train_history_popularity.csv` under `dataset/ml-1m/results/`.
 
-Do not modify these files using validation/test labels before running the protocol.
+Do not modify these files using validation or test labels. They must correspond to the same ML-1M data and user/item mapping as the checkpoint.
 
-### 4.2 Train and evaluate with the preregistered protocol
+### 4.2 Tune and evaluate with the fixed protocol
 
-Use a trained `SASRec_SAE` checkpoint as the model path:
+Use a trained `SASRec_SAE` checkpoint:
 
 ```bash
 python extension/exp_setup.py \
@@ -226,34 +230,38 @@ Use `--device cpu` if CUDA is unavailable.
 
 The `all` stage runs three parts:
 
-1. **Global tuning:** sweeps `d_min`, `alpha_pop`, and `alpha_unpop`, then selects the configuration that minimizes validation `Mean_JSD` while retaining at least 90% of the unsteered validation NDCG@10.
-2. **Gate tuning:** splits validation users deterministically into gate-training and selection sets, trains the gate on gate-training users, and tunes it on selection users under the same NDCG constraint.
-3. **Final evaluation:** evaluates the SASRec, unsteered SAE, selected global PopSteer, and three independently seeded gate models on the test split.
+1. **Global tuning:** sweeps `d_min`, `alpha_pop`, and `alpha_unpop`, then selects the configuration with the lowest validation `Mean_JSD` among those retaining at least 90% of unsteered validation NDCG@10.
+2. **Gate tuning:** splits validation users deterministically into gate-training and configuration-selection groups. It trains candidate gates on the first group and selects settings on the second using the same NDCG constraint.
+3. **Final evaluation:** evaluates SASRec, unsteered SASRec+SAE, selected Global PopSteer, and three independently seeded gate models on the test split.
 
-The stages can be resumed independently:
+Gate hyperparameters are selected with seed 0; the selected gate is retrained with seeds 0, 1, and 2 for final evaluation.
+
+Stages can be run separately, in order, using the same output directory:
 
 ```bash
-python extension/exp_setup.py --model_path saved/<popsteer_checkpoint>.pth --stage global
-python extension/exp_setup.py --model_path saved/<popsteer_checkpoint>.pth --stage gate
-python extension/exp_setup.py --model_path saved/<popsteer_checkpoint>.pth --stage final
+python extension/exp_setup.py --model_path saved/<popsteer_checkpoint>.pth --stage global --out_dir dataset/ml-1m/results/protocol
+python extension/exp_setup.py --model_path saved/<popsteer_checkpoint>.pth --stage gate   --out_dir dataset/ml-1m/results/protocol
+python extension/exp_setup.py --model_path saved/<popsteer_checkpoint>.pth --stage final  --out_dir dataset/ml-1m/results/protocol
 ```
 
-Outputs in `dataset/ml-1m/results/protocol/` include:
+The `gate` stage requires the selected global configuration from `global`; `final` requires both configurations.
+
+Key outputs under `dataset/ml-1m/results/protocol/` include:
 
 | File | Contents |
 |---|---|
 | `split_gate_train_users.npy` | Deterministic gate-training user split |
-| `split_select_users.npy` | Deterministic hyperparameter-selection user split |
-| `tuning_global.csv` | Global steering grid |
-| `tuning_gate.csv` | Gate hyperparameter grid |
+| `split_select_users.npy` | Deterministic configuration-selection user split |
+| `tuning_global.csv` | Global steering validation grid |
+| `tuning_gate.csv` | Gate hyperparameter validation grid |
 | `selected_configs.json` | Selected global and gate configurations |
-| `gate_seed_0.pt`, `gate_seed_1.pt`, `gate_seed_2.pt` | Final gate checkpoints |
-| `final_test_raw.csv` | Test metrics for every seed |
-| `final_test_summary.csv` | Mean and standard deviation across gate seeds |
+| `gate_seed_0.pt`, `gate_seed_1.pt`, `gate_seed_2.pt` | Gate checkpoints used for final evaluation |
+| `final_test_raw.csv` | Test metrics for each method and gate seed |
+| `final_test_summary.csv` | Means and standard deviations; gate statistics are across its three seeds |
 
 ### 4.3 Standalone gate training
 
-For a simpler, validation-trained gate experiment:
+For a simpler gate experiment trained on the full validation split:
 
 ```bash
 python extension/steering_gate.py \
@@ -263,11 +271,11 @@ python extension/steering_gate.py \
   --lam_fair 0.05
 ```
 
-This saves `dataset/ml-1m/results/steering_gate.pt` and compares unsteered PopSteer, global PopSteer, and the learned gate.
+This saves `dataset/ml-1m/results/steering_gate.pt` and `gate_comparison_results.csv`. This is a separate workflow from the fixed protocol above; it does not use a separate validation-user selection group.
 
 ### 4.4 Pareto sweep
 
-Compare global alpha values and gate calibration weights:
+Sweep global steering strengths and gate calibration weights:
 
 ```bash
 python extension/pareto_sweep.py \
@@ -275,7 +283,7 @@ python extension/pareto_sweep.py \
   --epochs 150
 ```
 
-The sweep writes `pareto_sweep_results.csv` and NDCG-versus-JSD/Gini plots to `dataset/ml-1m/results/`.
+The sweep writes `pareto_sweep_results.csv` and NDCG-versus-JSD/Gini plots under `dataset/ml-1m/results/`. It evaluates multiple settings on `test_data`, so use it as an exploratory sweep rather than an independent final test estimate.
 
 ### 4.5 User-tier evaluation
 
@@ -285,7 +293,7 @@ Create nested niche/popular user tiers:
 python extension/segment_users.py --dataset ml-1m
 ```
 
-Then evaluate a trained gate on all users and 5%, 10%, and 20% niche/popular tiers:
+Evaluate a trained gate on all users and the user tiers:
 
 ```bash
 python extension/eval_gate_pareto_aligned_tiers.py \
@@ -297,7 +305,7 @@ python extension/eval_gate_pareto_aligned_tiers.py \
   --alpha_unpop 2.0
 ```
 
-Plot the CSV output:
+The evaluator loads the specified gate; it does not train one. Plot the resulting CSV with:
 
 ```bash
 python extension/plot_aligned_results.py \
@@ -310,16 +318,15 @@ python extension/plot_aligned_results.py \
 The extension reports:
 
 - `NDCG@10` and `Recall@10`: recommendation accuracy
-- `Mean_JSD`: mean Jensen-Shannon divergence between a user's training preference and recommendation distribution
-- `PCE`: popularity calibration error
-- `Gini@10`: inequality in item exposure
-- `Coverage@10`: fraction of catalog items exposed
+- `Mean_JSD` and `PCE`: popularity calibration
+- `Gini@10`: inequality in item exposure; lower is more even
+- `Coverage@10`: fraction of non-padding catalog items recommended at least once; higher is broader coverage
 
-For the final protocol, lower calibration/exposure values are better only where they do not violate the preregistered NDCG retention constraint.
+During gate training, calibration uses a soft distribution over item scores; reported `Mean_JSD` is calculated from the actual top-10 recommendations. The 90% NDCG-retention threshold is used for configuration selection, not as a guarantee that every metric improves. The original RecBole evaluator's `ItemCoverageN@10` is distinct from the extension's `Coverage@10`.
 
 ## 6. Included generated outputs
 
-The repository includes generated `ml-1m` outputs for inspection, including:
+The repository includes generated ML-1M outputs for inspection, including:
 
 ```text
 dataset/ml-1m/results/
@@ -331,7 +338,9 @@ dataset/ml-1m/results/
   protocol/selected_configs.json
   protocol/final_test_raw.csv
   protocol/final_test_summary.csv
-  protocol/gate_seed_{0,1,2}.pt
+  protocol/gate_seed_0.pt
+  protocol/gate_seed_1.pt
+  protocol/gate_seed_2.pt
 ```
 
-These are outputs from the checked-in ML-1M experiment setup, not replacements for rerunning the training and evaluation pipelines.
+These files are provided for inspection; they do not replace rerunning the training and evaluation pipelines.
